@@ -23,6 +23,7 @@ Before we get started, some vocabulary:
 - The repo of the R Backend is `r-backend`, and the package name is `RBackend`. It should just be `rbackend`. #OCD.
 - Currently, the backends are being abused in the `VideoExercise` and `PureMultipleChoiceExercise` on the campus-app. These exercises covertly use the `PlainMultipleChoiceExercise` for the sake of spinning up a valid session on the backend. That way, a container is already spinned up by the time students go to the next exercise.
 - The multiplexer contains logic about how to talk to the backend, e.g. it runs `library(RBackend)` as soon as the container spins up.
+- There is inconsistency in the payload types that are generated. See [this campus-app issue](https://github.com/datacamp/campus-app/issues/886)
 
 ### Wanted status
 
@@ -40,6 +41,7 @@ Before we get started, some vocabulary:
 - Instead of `VideoExercise` and `PureMultipleChoiceExercise` pretending they are a `PlainMultipleChoiceExercise`, just have them use the `Session` class.
 - All interactions with the backends are either coded up into the docker image itself, or are decided by the `multiplexer-client`.
 - (Long term) Have all backends depend on `protobackend`, so that this package can define the general API.
+- Make payload types consistent.
 
 ### Closing remarks
 
