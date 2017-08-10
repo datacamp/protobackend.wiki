@@ -24,6 +24,10 @@ RBackend uses `execute("{'DC_COMMAND': 'init', 'DC_CODE': 'x = 3', ...}")` where
 
 All backends should use the `init("{'DC_CODE': 'x = 3', ... }")` way of communicating.
 
+#### Consistent way of specifying the backends
+
+We should make the concepts of backend, engine, language and dialect explicit, so `multiplexer-client` is very clear about these things.
+
 #### Backends are geared towards campus
 
 The backends are dedicated to campus-app exercises. The backends implement `NormalExercise`, `VideoExercise`, etc. However, the challenges app and the projects app will also use the backends. These apps do not use the concept of an exercise. Ideally, the backends are more generic to deal with all of these use-cases.
