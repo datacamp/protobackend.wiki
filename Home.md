@@ -4,7 +4,7 @@ The package is currently used only by `shellbackend`, but it should be rather st
 
 ## General API
 
-Nevertheless, it makes sense to think about a 'general API' for talking to the backend. This document explains the current status and its problems, followed by the ideal status.
+Nevertheless, it makes sense to think about a 'general API' for talking to the backend.
 
 Before we get started, some vocabulary:
 
@@ -14,40 +14,92 @@ Before we get started, some vocabulary:
 - _language_: Main language of the process that the backend package spins up. For `pythonbackend`, both the engine and language are Python. For `sqlbackend`, the engine is Python, the language is `sql`.
 - _dialect_: `sqlbackend` has a python engine, the `sql` language, and the `postgresql` and `ms-sql` dialects. `shellbackend` has a python engine, the `shell` language and the `bash` dialect.
 
-### Current status
+### Problems and solutions
 
-- RBackend uses `execute("{'DC_COMMAND': 'init', 'DC_CODE': 'x = 3', ...}")` whereas python-based backends use `init("{'DC_CODE': 'x = 3', ... }")`.
-- The backends are dedicated to campus-app exercises. The backends implement `NormalExercise`, `VideoExercise`, etc. However, the challenges app and the projects app will also use the backends. These apps do not use the concept of an exercise. Ideally, the backends are more generic to deal with all of these use-cases.
-- The challenges app sometimes has to execute Python code inside a SQL challenge; there is no standardized way to do this yet.
-- There is no consistency between commands and backends. In `sqlbackend`, we have the `run` command, which does not exist in `pythonbackend` nor `RBackend`. Also, not all different exercise types consistently and properly 'implement' these commands.
-- The repo of the R Backend is `r-backend`, and the package name is `RBackend`. It should just be `rbackend`. #OCD.
-- Currently, the backends are being abused in the `VideoExercise` and `PureMultipleChoiceExercise` on the campus-app. These exercises covertly use the `PlainMultipleChoiceExercise` for the sake of spinning up a valid session on the backend. That way, a container is already spinned up by the time students go to the next exercise.
-- The multiplexer contains logic about how to talk to the backend, e.g. it runs `library(RBackend)` as soon as the container spins up.
-- There is inconsistency in the payload types that are generated. See [this campus-app issue](https://github.com/datacamp/campus-app/issues/886)
+In the paragraphs that follow, we will highlight the current problems with the backends, and what the ideal status would be.
 
-### Wanted status
+#### Consistent way of 'talking'
 
-- All backends use the `init("{'DC_CODE': 'x = 3', ... }")` way of communicating.
-- Backends can also function without requiring an exercise type to be explicitly set. There should also be support for a generic `Session`.
-- There is a decided-upon set of verbs, and all exercise types (and the `Session`) should implement them:
-  + `reset`: Resets all processes to their virgin state, as if the container was just spinned up from scratch.
-  + `soft_init`: (re)initializes an exercise/session. Depending on the type, the `init` can spin up multiple processes and run solution code.
-  + `init`: `reset` + `soft_init`.
-  + `console`: simulates the running of code in a console, inside the process.
-  + `run`: simulates the running of a script.
-  + `exec`: Runs code in the _engine_ language and returns the results. For `sqlbackend`, `exec` will enable you to run plain python code. This is necessary for the `pre_challenge_code` feature in the challenges app.
-  + `submit`: `run` + checking the correctness of the answer.
-  + `auto_complete`: Get auto completion suggestions to send back, depending on the state of the processes/environments.
-- Instead of `VideoExercise` and `PureMultipleChoiceExercise` pretending they are a `PlainMultipleChoiceExercise`, just have them use the `Session` class.
-- All interactions with the backends are either coded up into the docker image itself, or are decided by the `multiplexer-client`.
-- (Long term) Have all backends depend on `protobackend`, so that this package can define the general API.
-- Make payload types consistent.
+RBackend uses `execute("{'DC_COMMAND': 'init', 'DC_CODE': 'x = 3', ...}")` whereas python-based backends use `init("{'DC_CODE': 'x = 3', ... }")`.
+
+All backends should use the `init("{'DC_CODE': 'x = 3', ... }")` way of communicating.
+
+#### Backends are geared towards campus
+
+The backends are dedicated to campus-app exercises. The backends implement `NormalExercise`, `VideoExercise`, etc. However, the challenges app and the projects app will also use the backends. These apps do not use the concept of an exercise. Ideally, the backends are more generic to deal with all of these use-cases.
+
+The multiplexer-client should be able to talk to the backends without having to specify an exercise type. Instead, it should specify a generic `Session`, which the backends should support.
+
+This will also solve an additional problem. Currently, the backends are being abused in the `VideoExercise` and `PureMultipleChoiceExercise` on the campus-app. These exercises covertly use the `PlainMultipleChoiceExercise` for the sake of spinning up a valid session on the backend. That way, a container is already spinned up by the time students go to the next exercise. Instead of `VideoExercise` and `PureMultipleChoiceExercise` pretending they are a `PlainMultipleChoiceExercise`, just have them use the `Session` class.
+
+
+#### Inconsistent and incomplete commands
+
+There is no consistency between commands and backends. In `sqlbackend`, we have the `run` command, which does not exist in `pythonbackend` nor `RBackend`. Also, not all different exercise types consistently and properly 'implement' these commands. The challenges app sometimes has to execute Python code inside a SQL challenge; there is no standardized way to do this yet.
+
+There should be a decided-upon set of verbs, and all exercise types (and the `Session`) should implement them:
++ `reset`: Resets all processes to their virgin state, as if the container was just spinned up from scratch.
++ `soft_init`: (re)initializes an exercise/session. Depending on the type, the `init` can spin up multiple processes and run solution code.
++ `init`: `reset` + `soft_init`.
++ `console`: simulates the running of code in a console, inside the process.
++ `run`: simulates the running of a script.
++ `exec`: Runs code in the _engine_ language and returns the results. For `sqlbackend`, `exec` will enable you to run plain python code. This is necessary for the `pre_challenge_code` feature in the challenges app.
++ `check`: check the correctness of the answer.
++ `submit`: `run` + `check`.
++ `auto_complete`: Get auto completion suggestions to send back, depending on the state of the processes/environments.
+
+If it really does not make sense for an exercise type to implement a certain verb, there should be 'graceful' failure, basically returning an empty payload.
+
+The `NormalExercise` contains the default behavior, as listed above. Other exercises should follow this behavior, with some exceptions. The list below 'overrides' the default behavior:
+
+- `MultipleChoiceExercise` and `PlainMultipleChoiceExercise`:
+  + `init` should not start 3 different processes. 1 process is enough.
+  + `submit` should not include the input script (`selected_option = X` for Python, `DM.result = Y` for R)
+- `ConsoleExercise`:
+  + `console` should do the default `console` + `check`
+  + `submit` is not implemented
+- `SingleProcessExercise`: there is only one process
+  + `init` only starts 1 process. Solution code is not executed in the process.
+  + `submit` executes submission in same process. No resetting of process between submissions.
+- `Session`:
+  + `init` only starts 1 process. Solution code is not executed.
+  + `submit` should just do the same as `run`.
+
+#### r-backend repo name
+
+The repo of the R Backend is `r-backend`, and the package name is `RBackend`. It should just be `rbackend`. #OCD.
+
+#### Logic is spread out
+
+The multiplexer contains logic about how to talk to the backend, e.g. it runs `library(RBackend)` as soon as the container spins up.
+
+All interactions with the backends should be either coded up into the docker image itself, or should be decided by the `multiplexer-client`.
+
+#### Inconsistent payloads
+
+There is inconsistency in the payload types that are generated. See [this campus-app issue](https://github.com/datacamp/campus-app/issues/886).
+
+We should make this consistent.
+
+#### Protobackend as a basis (long term)
+
+Have all backends depend on `protobackend`, so that this package can define the general API.
+
+#### Development is tedious
+
+The campus app just passes every exercise type to the backend, just as it gets it. This means that if the campus-app makes up a new exercise type (like `ExamExercise`), the backends have to explicitly build support for this, even though the backend logic might be the exact same. This also means you have to update all backends, the shared containers that they are contained in, before you can deploy a feature to the campus-app.
+
+We can solve this in 2 ways:
+1. We change things such that an unrecognized or missing exercise type defaults to a `NormalExercise`. This requires some work from the backend (different processes, running solution code, etc), so if the behavior of the `NormalExercise` is too much, we should still
+2. We clearly document the supported exercise types and their behavior in the backends, and make the campus app responsible for 'mapping' campus-side exercise types to backend-side exercise types.
+
+I prefer option 2, as it increases the decoupling between components.
 
 ### Closing remarks
 
 #### What about backwards compatbilitity?
 
-Numerous applications use the `multiplexer-client`, and the code to 'talk to the container' is not only restricted to this client. The multiplexer itself also interacts with the backends (loading in the packages, to the communication can start). A detailed plan for transitioning from the current to the wanted status still has to be created.
+Numerous applications use the `multiplexer-client`, and the code to 'talk to the container' is not only restricted to this client. The multiplexer itself also interacts with the backends (loading in the packages, to the communication can start). A detailed plan for transitioning from the current to the wanted status will be vital, and still has to be created.
 
 #### Is this only technical debt?
 
