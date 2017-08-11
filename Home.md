@@ -116,3 +116,8 @@ Other things suggested above are a result of growing inconsistencies in the code
 #### Ehm, Jupyter, anyone?!
 
 As DataCamp's ecosystem of backends is becoming more involved and complex, and we're trying to abstract out 'the way to talk to the container' with the actual things that happen, it feels like we're moving more and more into the direction of Jupyter's approach. They also have a concept of a general communication framework, and then kernels that implement the correct behavior. IMO, it makes a lot of sense to investigate how their system works, and how feasible it is to patch it so we can reuse big parts of their ecosystem, without having to reinvent the wheel every time.
+
+_COMMENTS DIETER ABOUT THIS DOC:_
+
+> I remember looking into Jupyter some time ago and I found how they structured the passing of messaged. You can read it here: http://jupyter-client.readthedocs.io/en/latest/messaging.html. I think their level of abstraction in the communication is even higher. Would try to investigate how it works on their end, and what potential benefits could be?
+
